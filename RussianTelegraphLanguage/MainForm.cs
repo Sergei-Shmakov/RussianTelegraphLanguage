@@ -321,7 +321,7 @@ public sealed class MainForm : Form
         _variantSelector.BackColor = InputBackground;
         _variantSelector.ForeColor = Foreground;
         _variantSelector.Font = new Font("Segoe UI", 9.5F);
-        _variantSelector.SelectedIndexChanged += (_, _) => ShowSelectedResult();
+        _variantSelector.SelectedIndexChanged += VariantSelectorChanged;
         selectorPanel.Controls.Add(_variantSelector, 0, 1);
 
         var copyButton = CreateButton("Копировать", SurfaceRaised);
