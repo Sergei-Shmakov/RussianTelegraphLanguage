@@ -28,53 +28,60 @@ public sealed class TextGenerator
 
     public string GenerateMarkov(string sourceText, int order, int length, TextStatistics statistics)
     {
-        if (order < 1) throw new ArgumentOutOfRangeException(nameof(order));
+        if (order < 1)
+            throw new ArgumentOutOfRangeException(nameof(order));
 
         string source = TextAnalyzer.Normalize(sourceText);
-        if (source.Length == 0) return GenerateUniform(length);
+        if (source.Length == 0 || length == 0)
+            return string.Empty;
 
-        // Начальный фрагмент берётся из исходного текста случайно.
-        int startIndex = _random.Next(source.Length);
-        int initialLength = Math.Min(order, length);
-        string result = source.Substring(startIndex, Math.Min(initialLength, source.Length - startIndex));
-
-        // Если случайный фрагмент оказался у конца исходного текста,
-        // дополняем начальную последовательность случайными буквами по частотам.
-        if (result.Length < initialLength)
-            result += GenerateByFrequencies(statistics, initialLength - result.Length);
+        // По условию первая буква выбирается по вероятностям из пункта Б.
+        string result = GenerateByFrequencies(statistics, 1);
 
         while (result.Length < length)
         {
             int contextLength = Math.Min(order, result.Length);
-            char? next = FindNextLetter(source, result[^contextLength..]);
+            char? next = null;
 
-            // При отсутствии продолжения постепенно уменьшаем контекст (backoff).
-            while (next is null && contextLength > 1)
+            // Если контекст не встретился, постепенно сокращаем его длину.
+            while (contextLength >= 1 && next is null)
             {
+                string context = result[^contextLength..];
+                next = FindNextLetterFromRandomPosition(source, context);
                 contextLength--;
-                next = FindNextLetter(source, result[^contextLength..]);
             }
 
-            if (next.HasValue)
-                result += next.Value;
-            else
-                result += GenerateByFrequencies(statistics, 1);
+            // Если подходящего продолжения в исходном тексте нет,
+            // используем распределение вероятностей из пункта Б.
+            result += next.HasValue
+                ? next.Value
+                : GenerateByFrequencies(statistics, 1);
         }
 
-        return result[..length];
+        return result;
     }
 
-    private char? FindNextLetter(string source, string context)
+    private char? FindNextLetterFromRandomPosition(string source, string context)
     {
-        var candidates = new List<char>();
+        // Рассматриваем только позиции, после которых в исходном тексте
+        // есть хотя бы одна следующая буква.
+        int validPositions = source.Length - context.Length;
+        if (validPositions <= 0)
+            return null;
 
-        for (int i = 0; i <= source.Length - context.Length - 1; i++)
+        // Выбираем случайное место, затем движемся вперёд по тексту
+        // до первого вхождения текущего контекста.
+        int startPosition = _random.Next(validPositions);
+
+        for (int offset = 0; offset < validPositions; offset++)
         {
-            if (source.AsSpan(i, context.Length).SequenceEqual(context.AsSpan()))
-                candidates.Add(source[i + context.Length]);
+            int position = (startPosition + offset) % validPositions;
+
+            if (source.AsSpan(position, context.Length).SequenceEqual(context.AsSpan()))
+                return source[position + context.Length];
         }
 
-        return candidates.Count == 0 ? null : candidates[_random.Next(candidates.Count)];
+        return null;
     }
 
     private string GenerateWeighted(char[] letters, double[] weights, int length)
@@ -90,7 +97,7 @@ public sealed class TextGenerator
             for (int j = 0; j < letters.Length; j++)
             {
                 cumulative += weights[j];
-                if (value <= cumulative)
+                if (value < cumulative || j == letters.Length - 1)
                 {
                     result[i] = letters[j];
                     break;
