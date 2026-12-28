@@ -15,7 +15,6 @@ public sealed class MainForm : Form
     private readonly RichTextBox _resultText = new();
     private readonly Label _statusLabel = new();
     private readonly Label _letterCountLabel = new();
-    private readonly Label _resultLengthLabel = new();
     private readonly Button _generateButton = new();
 
     private TextStatistics? _statistics;
@@ -345,11 +344,6 @@ public sealed class MainForm : Form
         _resultText.ForeColor = Muted;
         layout.Controls.Add(_resultText, 0, 1);
 
-        _resultLengthLabel.Text = "СИМВОЛОВ: —";
-        _resultLengthLabel.ForeColor = Muted;
-        _resultLengthLabel.Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold);
-        _resultLengthLabel.TextAlign = ContentAlignment.MiddleLeft;
-        layout.Controls.Add(_resultLengthLabel, 0, 2);
 
         page.Controls.Add(layout);
         return page;
@@ -414,7 +408,6 @@ public sealed class MainForm : Form
         _generatedResults.Clear();
         _variantSelector.Items.Clear();
         _resultText.Clear();
-        _resultLengthLabel.Text = "СИМВОЛОВ: —";
         _statusLabel.Text = $"Анализ завершён · найдено {_statistics.TotalLetters:N0} русских букв";
         _workspaceTabs.SelectedIndex = 0;
     }
@@ -461,8 +454,6 @@ public sealed class MainForm : Form
 
         _resultText.ForeColor = Color.FromArgb(167, 243, 208);
         _resultText.Text = result;
-        _resultLengthLabel.Text = $"СИМВОЛОВ:  {result.Length} / 200 СИМВОЛОВ";
-        _resultLengthLabel.ForeColor = result.Length == 200 ? Green : Color.FromArgb(248, 170, 90);
     }
 
     private void ClearAll()
@@ -476,7 +467,6 @@ public sealed class MainForm : Form
         _resultText.Text = "Сначала введите исходный текст и выполните анализ.";
         _resultText.ForeColor = Muted;
         _letterCountLabel.Text = "РУССКИХ БУКВ:  —";
-        _resultLengthLabel.Text = "СИМВОЛОВ: —";
         _generateButton.Enabled = false;
         _workspaceTabs.SelectedIndex = 0;
         _statusLabel.Text = "Данные очищены · можно начать новый анализ";
