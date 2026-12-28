@@ -10,30 +10,40 @@ public sealed class MainForm : Form
 
     private readonly TextBox _sourceText = new();
     private readonly DataGridView _statisticsGrid = new();
-    private readonly TabControl _resultTabs = new();
+    private readonly TabControl _workspaceTabs = new();
+    private readonly ComboBox _variantSelector = new();
+    private readonly RichTextBox _resultText = new();
     private readonly Label _statusLabel = new();
-    private readonly Label _totalLettersLabel = new();
-    private readonly Button _analyzeButton = new();
+    private readonly Label _letterCountLabel = new();
+    private readonly Label _resultLengthLabel = new();
     private readonly Button _generateButton = new();
 
     private TextStatistics? _statistics;
+    private readonly Dictionary<string, string> _generatedResults = new();
 
-    private readonly Color _background = Color.FromArgb(17, 24, 39);
-    private readonly Color _surface = Color.FromArgb(31, 41, 55);
-    private readonly Color _surfaceLight = Color.FromArgb(55, 65, 81);
-    private readonly Color _accent = Color.FromArgb(99, 102, 241);
-    private readonly Color _textColor = Color.FromArgb(243, 244, 246);
-    private readonly Color _muted = Color.FromArgb(156, 163, 175);
+    private static readonly Color Background = Color.FromArgb(13, 18, 30);
+    private static readonly Color Surface = Color.FromArgb(22, 30, 46);
+    private static readonly Color SurfaceRaised = Color.FromArgb(29, 39, 58);
+    private static readonly Color InputBackground = Color.FromArgb(11, 17, 29);
+    private static readonly Color Accent = Color.FromArgb(111, 121, 255);
+    private static readonly Color AccentHover = Color.FromArgb(132, 140, 255);
+    private static readonly Color Green = Color.FromArgb(45, 190, 140);
+    private static readonly Color Foreground = Color.FromArgb(237, 241, 249);
+    private static readonly Color Muted = Color.FromArgb(145, 158, 180);
+    private static readonly Color Border = Color.FromArgb(48, 61, 84);
+
+    private const string Placeholder = "Вставьте или введите исходный текст на русском языке...";
 
     public MainForm()
     {
-        Text = "Анализ русского телеграфного текста";
+        Text = "Телеграф · Анализ текста";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(1050, 700);
-        Size = new Size(1380, 900);
-        BackColor = _background;
-        ForeColor = _textColor;
-        Font = new Font("Segoe UI", 10F);
+        MinimumSize = new Size(1000, 680);
+        Size = new Size(1320, 840);
+        BackColor = Background;
+        ForeColor = Foreground;
+        Font = new Font("Segoe UI", 9.5F);
+        AutoScaleMode = AutoScaleMode.Font;
         BuildInterface();
     }
 
@@ -42,81 +52,105 @@ public sealed class MainForm : Form
         var root = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            BackColor = _background,
+            BackColor = Background,
             ColumnCount = 1,
             RowCount = 3,
-            Padding = new Padding(24)
+            Padding = new Padding(26, 20, 26, 14)
         };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
         Controls.Add(root);
 
-        var header = new Panel { Dock = DockStyle.Fill, BackColor = _background };
-        var title = new Label
-        {
-            Text = "АНАЛИЗ ТЕЛЕГРАФНОГО ТЕКСТА",
-            Font = new Font("Segoe UI Semibold", 20F, FontStyle.Bold),
-            ForeColor = _textColor,
-            AutoSize = true,
-            Location = new Point(0, 2)
-        };
-        var subtitle = new Label
-        {
-            Text = "Частотный анализ букв и генерация последовательностей",
-            Font = new Font("Segoe UI", 10F),
-            ForeColor = _muted,
-            AutoSize = true,
-            Location = new Point(2, 43)
-        };
-        header.Controls.Add(title);
-        header.Controls.Add(subtitle);
-        root.Controls.Add(header, 0, 0);
+        root.Controls.Add(BuildHeader(), 0, 0);
 
-        var content = new TableLayoutPanel
+        var body = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 2,
             RowCount = 1,
-            BackColor = _background
+            BackColor = Background,
+            Margin = new Padding(0)
         };
-        content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
-        content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
-        root.Controls.Add(content, 0, 1);
+        body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 39));
+        body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 61));
+        root.Controls.Add(body, 0, 1);
 
-        BuildSourcePanel(content);
-        BuildResultsPanel(content);
+        body.Controls.Add(BuildInputCard(), 0, 0);
+        body.Controls.Add(BuildWorkspaceCard(), 1, 0);
 
-        _statusLabel.Dock = DockStyle.Fill;
-        _statusLabel.Text = "Готово. Вставьте исходный текст и нажмите «Анализировать».";
-        _statusLabel.ForeColor = _muted;
-        _statusLabel.TextAlign = ContentAlignment.MiddleLeft;
-        _statusLabel.Padding = new Padding(2, 8, 0, 0);
-        root.Controls.Add(_statusLabel, 0, 2);
+        var statusPanel = new Panel { Dock = DockStyle.Fill, BackColor = Background };
+        var statusDot = new Panel
+        {
+            BackColor = Green,
+            Size = new Size(7, 7),
+            Location = new Point(2, 13)
+        };
+        _statusLabel.Text = "Готово к работе · Введите исходный текст для начала анализа";
+        _statusLabel.ForeColor = Muted;
+        _statusLabel.AutoSize = true;
+        _statusLabel.Location = new Point(17, 7);
+        statusPanel.Controls.Add(statusDot);
+        statusPanel.Controls.Add(_statusLabel);
+        root.Controls.Add(statusPanel, 0, 2);
     }
 
-    private void BuildSourcePanel(TableLayoutPanel parent)
+    private Control BuildHeader()
     {
-        var panel = CreateCard();
-        panel.Margin = new Padding(0, 0, 12, 0);
-        panel.Padding = new Padding(18);
-        parent.Controls.Add(panel, 0, 0);
+        var header = new Panel { Dock = DockStyle.Fill, BackColor = Background };
+        var eyebrow = new Label
+        {
+            Text = "ЛАБОРАТОРНАЯ РАБОТА  ·  ТЕОРИЯ ИНФОРМАЦИИ",
+            ForeColor = AccentHover,
+            Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold),
+            AutoSize = true,
+            Location = new Point(1, 0)
+        };
+        var title = new Label
+        {
+            Text = "Анализ телеграфного текста",
+            ForeColor = Foreground,
+            Font = new Font("Segoe UI Semibold", 21F, FontStyle.Bold),
+            AutoSize = true,
+            Location = new Point(0, 20)
+        };
+        var subtitle = new Label
+        {
+            Text = "Частоты букв · вероятностные модели · генерация последовательностей",
+            ForeColor = Muted,
+            Font = new Font("Segoe UI", 9F),
+            AutoSize = true,
+            Location = new Point(2, 55)
+        };
+        header.Controls.Add(eyebrow);
+        header.Controls.Add(title);
+        header.Controls.Add(subtitle);
+        return header;
+    }
+
+    private Control BuildInputCard()
+    {
+        var card = CreateCard();
+        card.Margin = new Padding(0, 0, 12, 0);
+        card.Padding = new Padding(18);
 
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
+            BackColor = Surface,
             ColumnCount = 1,
-            RowCount = 5,
-            BackColor = _surface
+            RowCount = 6,
+            Margin = new Padding(0)
         };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-        panel.Controls.Add(layout);
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        card.Controls.Add(layout);
 
-        layout.Controls.Add(CreateSectionTitle("Исходный текст"), 0, 0);
+        layout.Controls.Add(SectionHeading("01", "Исходные данные"), 0, 0);
 
         _sourceText.Dock = DockStyle.Fill;
         _sourceText.Multiline = true;
@@ -124,117 +158,240 @@ public sealed class MainForm : Form
         _sourceText.AcceptsTab = true;
         _sourceText.ScrollBars = ScrollBars.Vertical;
         _sourceText.BorderStyle = BorderStyle.FixedSingle;
-        _sourceText.BackColor = Color.FromArgb(15, 23, 42);
-        _sourceText.ForeColor = _textColor;
-        _sourceText.Font = new Font("Consolas", 11F);
-        _sourceText.Text = "Вставьте сюда исходный текст на русском языке...";
-        _sourceText.ForeColor = _muted;
+        _sourceText.BackColor = InputBackground;
+        _sourceText.ForeColor = Muted;
+        _sourceText.Font = new Font("Consolas", 10.5F);
+        _sourceText.Text = Placeholder;
+        _sourceText.Margin = new Padding(0, 4, 0, 8);
         _sourceText.GotFocus += (_, _) =>
         {
-            if (_sourceText.Text == "Вставьте сюда исходный текст на русском языке...")
+            if (_sourceText.Text == Placeholder)
             {
                 _sourceText.Clear();
-                _sourceText.ForeColor = _textColor;
+                _sourceText.ForeColor = Foreground;
+            }
+        };
+        _sourceText.LostFocus += (_, _) =>
+        {
+            if (string.IsNullOrWhiteSpace(_sourceText.Text))
+            {
+                _sourceText.Text = Placeholder;
+                _sourceText.ForeColor = Muted;
             }
         };
         layout.Controls.Add(_sourceText, 0, 1);
 
-        var buttons = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 2,
-            Padding = new Padding(0, 8, 0, 0)
-        };
-        buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        buttons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        _letterCountLabel.Text = "РУССКИХ БУКВ:  —";
+        _letterCountLabel.ForeColor = Muted;
+        _letterCountLabel.Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold);
+        _letterCountLabel.TextAlign = ContentAlignment.MiddleLeft;
+        layout.Controls.Add(_letterCountLabel, 0, 2);
 
-        _analyzeButton.Text = "Анализировать";
-        StyleButton(_analyzeButton, _accent);
-        _analyzeButton.Click += (_, _) => AnalyzeSource();
+        var analyzeButton = CreateButton("Анализировать текст", Accent);
+        analyzeButton.Click += (_, _) => AnalyzeSource();
+        layout.Controls.Add(analyzeButton, 0, 3);
 
-        var clearButton = new Button { Text = "Очистить" };
-        StyleButton(clearButton, _surfaceLight);
-        clearButton.Margin = new Padding(8, 0, 0, 0);
-        clearButton.Click += (_, _) => ClearAll();
-
-        buttons.Controls.Add(_analyzeButton, 0, 0);
-        buttons.Controls.Add(clearButton, 1, 0);
-        layout.Controls.Add(buttons, 0, 2);
-
-        _generateButton.Text = "Сгенерировать все варианты";
-        StyleButton(_generateButton, Color.FromArgb(16, 185, 129));
-        _generateButton.Dock = DockStyle.Fill;
+        _generateButton.Text = "Сгенерировать варианты";
+        StyleButton(_generateButton, Green);
         _generateButton.Enabled = false;
+        _generateButton.Margin = new Padding(0, 4, 0, 4);
         _generateButton.Click += (_, _) => GenerateAll();
-        layout.Controls.Add(_generateButton, 0, 3);
+        layout.Controls.Add(_generateButton, 0, 4);
 
-        _totalLettersLabel.Text = "Количество русских букв: 0";
-        _totalLettersLabel.ForeColor = _muted;
-        _totalLettersLabel.TextAlign = ContentAlignment.MiddleLeft;
-        layout.Controls.Add(_totalLettersLabel, 0, 4);
+        var clearButton = new Button
+        {
+            Text = "Очистить данные",
+            Dock = DockStyle.Fill,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = SurfaceRaised,
+            ForeColor = Muted,
+            Font = new Font("Segoe UI Semibold", 9F),
+            Cursor = Cursors.Hand,
+            Margin = new Padding(0, 4, 0, 0)
+        };
+        clearButton.FlatAppearance.BorderColor = Border;
+        clearButton.FlatAppearance.BorderSize = 1;
+        clearButton.Click += (_, _) => ClearAll();
+        layout.Controls.Add(clearButton, 0, 5);
+
+        return card;
     }
 
-    private void BuildResultsPanel(TableLayoutPanel parent)
+    private Control BuildWorkspaceCard()
     {
-        var panel = CreateCard();
-        panel.Margin = new Padding(12, 0, 0, 0);
-        panel.Padding = new Padding(16);
-        parent.Controls.Add(panel, 1, 0);
+        var card = CreateCard();
+        card.Margin = new Padding(12, 0, 0, 0);
+        card.Padding = new Padding(16);
 
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Surface,
+            ColumnCount = 1,
+            RowCount = 2,
+            Margin = new Padding(0)
+        };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        card.Controls.Add(layout);
+
+        layout.Controls.Add(SectionHeading("02", "Рабочая область"), 0, 0);
+
+        _workspaceTabs.Dock = DockStyle.Fill;
+        _workspaceTabs.Font = new Font("Segoe UI Semibold", 9F);
+        _workspaceTabs.Padding = new Point(14, 5);
+        _workspaceTabs.Controls.Add(BuildStatisticsPage());
+        _workspaceTabs.Controls.Add(BuildGenerationPage());
+        layout.Controls.Add(_workspaceTabs, 0, 1);
+        return card;
+    }
+
+    private TabPage BuildStatisticsPage()
+    {
+        var page = CreateTab("Частоты букв");
         var layout = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 2,
-            BackColor = _surface
+            Padding = new Padding(8, 12, 8, 8),
+            BackColor = Surface
         };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        panel.Controls.Add(layout);
 
-        layout.Controls.Add(CreateSectionTitle("Результаты и статистика"), 0, 0);
+        var description = new Label
+        {
+            Text = "Распределение букв в исходном тексте",
+            ForeColor = Muted,
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft,
+            Font = new Font("Segoe UI", 9F)
+        };
+        layout.Controls.Add(description, 0, 0);
 
-        _resultTabs.Dock = DockStyle.Fill;
-        _resultTabs.Font = new Font("Segoe UI", 9.5F);
-        _resultTabs.Appearance = TabAppearance.Normal;
-        _resultTabs.Controls.Add(CreateStatisticsTab());
-        layout.Controls.Add(_resultTabs, 0, 1);
+        ConfigureStatisticsGrid();
+        layout.Controls.Add(_statisticsGrid, 0, 1);
+        page.Controls.Add(layout);
+        return page;
     }
 
-    private TabPage CreateStatisticsTab()
+    private TabPage BuildGenerationPage()
     {
-        var page = CreateTab("Вероятности букв");
+        var page = CreateTab("Генерация");
+        var layout = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 1,
+            RowCount = 3,
+            Padding = new Padding(8, 12, 8, 8),
+            BackColor = Surface
+        };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 68));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+
+        var selectorPanel = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
+            RowCount = 2,
+            BackColor = Surface,
+            Margin = new Padding(0)
+        };
+        selectorPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        selectorPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
+        selectorPanel.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+        selectorPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        var variantLabel = new Label
+        {
+            Text = "ВАРИАНТ МОДЕЛИ",
+            ForeColor = Muted,
+            Font = new Font("Segoe UI Semibold", 8F, FontStyle.Bold),
+            Dock = DockStyle.Fill,
+            TextAlign = ContentAlignment.MiddleLeft
+        };
+        selectorPanel.Controls.Add(variantLabel, 0, 0);
+        selectorPanel.SetColumnSpan(variantLabel, 2);
+
+        _variantSelector.Dock = DockStyle.Fill;
+        _variantSelector.DropDownStyle = ComboBoxStyle.DropDownList;
+        _variantSelector.FlatStyle = FlatStyle.Flat;
+        _variantSelector.BackColor = InputBackground;
+        _variantSelector.ForeColor = Foreground;
+        _variantSelector.Font = new Font("Segoe UI", 9.5F);
+        _variantSelector.SelectedIndexChanged += (_, _) => ShowSelectedResult();
+        selectorPanel.Controls.Add(_variantSelector, 0, 1);
+
+        var copyButton = CreateButton("Копировать", SurfaceRaised);
+        copyButton.Click += (_, _) =>
+        {
+            if (!string.IsNullOrEmpty(_resultText.Text))
+                Clipboard.SetText(_resultText.Text);
+        };
+        selectorPanel.Controls.Add(copyButton, 1, 1);
+        layout.Controls.Add(selectorPanel, 0, 0);
+
+        _resultText.Dock = DockStyle.Fill;
+        _resultText.ReadOnly = true;
+        _resultText.BorderStyle = BorderStyle.FixedSingle;
+        _resultText.BackColor = InputBackground;
+        _resultText.ForeColor = Color.FromArgb(167, 243, 208);
+        _resultText.Font = new Font("Consolas", 12F);
+        _resultText.WordWrap = true;
+        _resultText.Margin = new Padding(0, 4, 0, 8);
+        _resultText.Text = "Сначала выполните анализ исходного текста, затем нажмите «Сгенерировать варианты».";
+        _resultText.ForeColor = Muted;
+        layout.Controls.Add(_resultText, 0, 1);
+
+        _resultLengthLabel.Text = "ДЛИНА РЕЗУЛЬТАТА: —";
+        _resultLengthLabel.ForeColor = Muted;
+        _resultLengthLabel.Font = new Font("Segoe UI Semibold", 8.5F, FontStyle.Bold);
+        _resultLengthLabel.TextAlign = ContentAlignment.MiddleLeft;
+        layout.Controls.Add(_resultLengthLabel, 0, 2);
+
+        page.Controls.Add(layout);
+        return page;
+    }
+
+    private void ConfigureStatisticsGrid()
+    {
         _statisticsGrid.Dock = DockStyle.Fill;
-        _statisticsGrid.BackgroundColor = _surface;
+        _statisticsGrid.BackgroundColor = Surface;
         _statisticsGrid.BorderStyle = BorderStyle.None;
         _statisticsGrid.EnableHeadersVisualStyles = false;
-        _statisticsGrid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(15, 23, 42);
-        _statisticsGrid.ColumnHeadersDefaultCellStyle.ForeColor = _textColor;
+        _statisticsGrid.ColumnHeadersHeight = 38;
+        _statisticsGrid.RowTemplate.Height = 30;
+        _statisticsGrid.ColumnHeadersDefaultCellStyle.BackColor = SurfaceRaised;
+        _statisticsGrid.ColumnHeadersDefaultCellStyle.ForeColor = Foreground;
         _statisticsGrid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI Semibold", 9F, FontStyle.Bold);
-        _statisticsGrid.DefaultCellStyle.BackColor = _surface;
-        _statisticsGrid.DefaultCellStyle.ForeColor = _textColor;
-        _statisticsGrid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(67, 56, 202);
-        _statisticsGrid.DefaultCellStyle.SelectionForeColor = Color.White;
-        _statisticsGrid.GridColor = _surfaceLight;
+        _statisticsGrid.DefaultCellStyle.BackColor = Surface;
+        _statisticsGrid.DefaultCellStyle.ForeColor = Foreground;
+        _statisticsGrid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(52, 65, 96);
+        _statisticsGrid.DefaultCellStyle.SelectionForeColor = Foreground;
+        _statisticsGrid.DefaultCellStyle.Padding = new Padding(8, 2, 8, 2);
+        _statisticsGrid.GridColor = Border;
         _statisticsGrid.RowHeadersVisible = false;
         _statisticsGrid.AllowUserToAddRows = false;
         _statisticsGrid.AllowUserToDeleteRows = false;
         _statisticsGrid.ReadOnly = true;
+        _statisticsGrid.MultiSelect = false;
         _statisticsGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
         _statisticsGrid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+        _statisticsGrid.Columns.Clear();
         _statisticsGrid.Columns.Add("Letter", "Буква");
         _statisticsGrid.Columns.Add("Count", "Количество");
         _statisticsGrid.Columns.Add("Probability", "Вероятность");
-        page.Controls.Add(_statisticsGrid);
-        return page;
+        _statisticsGrid.Columns[0].FillWeight = 24;
+        _statisticsGrid.Columns[1].FillWeight = 36;
+        _statisticsGrid.Columns[2].FillWeight = 40;
     }
 
     private void AnalyzeSource()
     {
-        string text = _sourceText.Text;
-        if (string.IsNullOrWhiteSpace(text) ||
-            text == "Вставьте сюда исходный текст на русском языке..." ||
-            TextAnalyzer.Normalize(text).Length == 0)
+        string text = GetSourceText();
+        if (string.IsNullOrWhiteSpace(text) || TextAnalyzer.Normalize(text).Length == 0)
         {
             MessageBox.Show("Введите исходный текст, содержащий русские буквы.",
                 "Нет исходного текста", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -252,10 +409,14 @@ public sealed class MainForm : Form
                 item.Value.Probability.ToString("P4"));
         }
 
-        _totalLettersLabel.Text = $"Количество русских букв: {_statistics.TotalLetters}";
+        _letterCountLabel.Text = $"РУССКИХ БУКВ:  {_statistics.TotalLetters:N0}";
         _generateButton.Enabled = true;
-        _statusLabel.Text = $"Анализ завершён. Найдено {_statistics.TotalLetters} русских букв.";
-        _resultTabs.SelectedIndex = 0;
+        _generatedResults.Clear();
+        _variantSelector.Items.Clear();
+        _resultText.Clear();
+        _resultLengthLabel.Text = "ДЛИНА РЕЗУЛЬТАТА: —";
+        _statusLabel.Text = $"Анализ завершён · найдено {_statistics.TotalLetters:N0} русских букв";
+        _workspaceTabs.SelectedIndex = 0;
     }
 
     private void GenerateAll()
@@ -263,133 +424,123 @@ public sealed class MainForm : Form
         if (_statistics is null)
             return;
 
-        string source = _sourceText.Text;
-        _resultTabs.TabPages.Clear();
-        _resultTabs.TabPages.Add(CreateStatisticsTab());
+        string source = GetSourceText();
+        _generatedResults.Clear();
 
-        AddResultTab("А · Равновероятно", _generator.GenerateUniform(200),
-            "Каждая буква русского алфавита имеет одинаковую вероятность.");
-        AddResultTab("Б · По частотам", _generator.GenerateByFrequencies(_statistics, 200),
-            "Вероятности букв рассчитаны по введённому исходному тексту.");
-        AddResultTab("В · Контекст 1", _generator.GenerateMarkov(source, 1, 200, _statistics),
-            "Следующая буква выбирается по найденному продолжению контекста из одной буквы.");
+        _generatedResults["А · Равновероятная модель"] = _generator.GenerateUniform(200);
+        _generatedResults["Б · По частотам букв"] = _generator.GenerateByFrequencies(_statistics, 200);
+        _generatedResults["В · Контекст из 1 буквы"] =
+            _generator.GenerateMarkov(source, 1, 200, _statistics);
 
         for (int order = 2; order <= 20; order++)
         {
-            AddResultTab($"Г · Контекст {order}", 
-                _generator.GenerateMarkov(source, order, 200, _statistics),
-                $"Используется контекст из {order} последних букв с поиском продолжения в исходном тексте.");
+            _generatedResults[$"Г · Контекст из {order} букв"] =
+                _generator.GenerateMarkov(source, order, 200, _statistics);
         }
 
-        _statusLabel.Text = "Генерация завершена. Каждый вариант содержит ровно 200 букв.";
-        _resultTabs.SelectedIndex = 1;
+        _variantSelector.SelectedIndexChanged -= VariantSelectorChanged;
+        _variantSelector.Items.Clear();
+        foreach (string name in _generatedResults.Keys)
+            _variantSelector.Items.Add(name);
+        _variantSelector.SelectedIndexChanged += VariantSelectorChanged;
+
+        if (_variantSelector.Items.Count > 0)
+            _variantSelector.SelectedIndex = 0;
+
+        _workspaceTabs.SelectedIndex = 1;
+        _statusLabel.Text = "Генерация завершена · подготовлено 22 варианта по 200 символов";
     }
 
-    private void AddResultTab(string title, string result, string description)
+    private void VariantSelectorChanged(object? sender, EventArgs e) => ShowSelectedResult();
+
+    private void ShowSelectedResult()
     {
-        var page = CreateTab(title);
-        var layout = new TableLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            ColumnCount = 1,
-            RowCount = 3,
-            Padding = new Padding(10),
-            BackColor = _surface
-        };
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        if (_variantSelector.SelectedItem is not string key ||
+            !_generatedResults.TryGetValue(key, out string? result))
+            return;
 
-        var info = new Label
-        {
-            Text = description,
-            Dock = DockStyle.Fill,
-            ForeColor = _muted,
-            TextAlign = ContentAlignment.MiddleLeft
-        };
-        layout.Controls.Add(info, 0, 0);
-
-        var output = new RichTextBox
-        {
-            Dock = DockStyle.Fill,
-            ReadOnly = true,
-            BorderStyle = BorderStyle.FixedSingle,
-            BackColor = Color.FromArgb(15, 23, 42),
-            ForeColor = Color.FromArgb(167, 243, 208),
-            Font = new Font("Consolas", 12F),
-            Text = result,
-            WordWrap = true
-        };
-        layout.Controls.Add(output, 0, 1);
-
-        var footer = new Panel { Dock = DockStyle.Fill };
-        var lengthLabel = new Label
-        {
-            Text = $"Длина результата: {result.Length} символов",
-            Dock = DockStyle.Left,
-            Width = 260,
-            ForeColor = result.Length == 200 ? Color.FromArgb(52, 211, 153) : Color.Orange,
-            TextAlign = ContentAlignment.MiddleLeft
-        };
-        var copyButton = new Button { Text = "Копировать" };
-        StyleButton(copyButton, _surfaceLight);
-        copyButton.Dock = DockStyle.Right;
-        copyButton.Width = 130;
-        copyButton.Click += (_, _) => Clipboard.SetText(result);
-        footer.Controls.Add(lengthLabel);
-        footer.Controls.Add(copyButton);
-        layout.Controls.Add(footer, 0, 2);
-
-        page.Controls.Add(layout);
-        _resultTabs.TabPages.Add(page);
+        _resultText.ForeColor = Color.FromArgb(167, 243, 208);
+        _resultText.Text = result;
+        _resultLengthLabel.Text = $"ДЛИНА РЕЗУЛЬТАТА:  {result.Length} / 200 СИМВОЛОВ";
+        _resultLengthLabel.ForeColor = result.Length == 200 ? Green : Color.FromArgb(248, 170, 90);
     }
 
     private void ClearAll()
     {
         _sourceText.Clear();
-        _sourceText.ForeColor = _textColor;
+        _sourceText.ForeColor = Foreground;
         _statistics = null;
         _statisticsGrid.Rows.Clear();
-        _resultTabs.TabPages.Clear();
-        _resultTabs.TabPages.Add(CreateStatisticsTab());
-        _totalLettersLabel.Text = "Количество русских букв: 0";
+        _generatedResults.Clear();
+        _variantSelector.Items.Clear();
+        _resultText.Text = "Сначала введите исходный текст и выполните анализ.";
+        _resultText.ForeColor = Muted;
+        _letterCountLabel.Text = "РУССКИХ БУКВ:  —";
+        _resultLengthLabel.Text = "ДЛИНА РЕЗУЛЬТАТА: —";
         _generateButton.Enabled = false;
-        _statusLabel.Text = "Данные очищены. Введите новый исходный текст.";
+        _workspaceTabs.SelectedIndex = 0;
+        _statusLabel.Text = "Данные очищены · можно начать новый анализ";
     }
+
+    private string GetSourceText() =>
+        _sourceText.Text == Placeholder ? string.Empty : _sourceText.Text;
 
     private Panel CreateCard() => new()
     {
         Dock = DockStyle.Fill,
-        BackColor = _surface,
+        BackColor = Surface,
         BorderStyle = BorderStyle.FixedSingle
     };
 
-    private Label CreateSectionTitle(string text) => new()
+    private Control SectionHeading(string number, string title)
     {
-        Text = text,
-        Dock = DockStyle.Fill,
-        ForeColor = _textColor,
-        Font = new Font("Segoe UI Semibold", 12F, FontStyle.Bold),
-        TextAlign = ContentAlignment.MiddleLeft
+        var panel = new Panel { Dock = DockStyle.Fill, BackColor = Surface };
+        var index = new Label
+        {
+            Text = number,
+            ForeColor = AccentHover,
+            Font = new Font("Segoe UI Semibold", 9F, FontStyle.Bold),
+            AutoSize = true,
+            Location = new Point(0, 10)
+        };
+        var label = new Label
+        {
+            Text = title,
+            ForeColor = Foreground,
+            Font = new Font("Segoe UI Semibold", 12F, FontStyle.Bold),
+            AutoSize = true,
+            Location = new Point(31, 7)
+        };
+        panel.Controls.Add(index);
+        panel.Controls.Add(label);
+        return panel;
+    }
+
+    private TabPage CreateTab(string title) => new(title)
+    {
+        BackColor = Surface,
+        ForeColor = Foreground,
+        Padding = new Padding(2)
     };
 
-    private TabPage CreateTab(string text) => new(text)
+    private Button CreateButton(string text, Color color)
     {
-        BackColor = _surface,
-        ForeColor = _textColor,
-        Padding = new Padding(4)
-    };
+        var button = new Button { Text = text };
+        StyleButton(button, color);
+        return button;
+    }
 
     private void StyleButton(Button button, Color color)
     {
+        button.Dock = DockStyle.Fill;
         button.FlatStyle = FlatStyle.Flat;
         button.FlatAppearance.BorderSize = 0;
+        button.FlatAppearance.MouseOverBackColor = color == Accent ? AccentHover : ControlPaint.Light(color, 0.12F);
         button.BackColor = color;
         button.ForeColor = Color.White;
         button.Font = new Font("Segoe UI Semibold", 9.5F, FontStyle.Bold);
         button.Cursor = Cursors.Hand;
-        button.Dock = DockStyle.Fill;
-        button.Height = 38;
-        button.Margin = new Padding(0, 0, 8, 0);
+        button.Height = 40;
+        button.Margin = new Padding(0);
     }
 }
